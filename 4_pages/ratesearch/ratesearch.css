@@ -163,3 +163,7 @@
 .forwarder-sort { border:0; background:transparent; color:inherit; font:inherit; font-weight:inherit; cursor:pointer; padding:3px; white-space:nowrap; }
 .forwarder-sort:hover, .forwarder-sort:focus-visible { color:#b6ece1; text-decoration:underline; }
 .forwarder-rate-table th[aria-sort="ascending"] { background:#276455; }
+
+/* 운임별 경로 및 비고: 원문 줄바꿈 유지 */
+.forwarder-rate-table { min-width: 1040px; }
+.forwarder-rate-table td:nth-child(7), .forwarder-rate-table td:nth-child(8) { text-align:left; white-space:pre-wrap; overflow-wrap:anywhere; min-width:160px; max-width:360px; }

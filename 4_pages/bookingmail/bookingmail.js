@@ -528,6 +528,39 @@ async function loadManualForwarders(
 
 
 // 운임표 렌더링
+// 테이블의 스크롤 영역 바깥에 표시하여 상세 정보가 잘리지 않도록 합니다.
+let carrierDetailsTooltip;
+function hideCarrierDetails() {
+  if (carrierDetailsTooltip) carrierDetailsTooltip.hidden = true;
+}
+function showCarrierDetails(trigger, rate) {
+  if (!carrierDetailsTooltip) {
+    carrierDetailsTooltip = document.createElement("div");
+    carrierDetailsTooltip.className = "carrier-details-tooltip";
+    carrierDetailsTooltip.id = "carrier-details-tooltip";
+    carrierDetailsTooltip.setAttribute("role", "tooltip");
+    document.body.appendChild(carrierDetailsTooltip);
+  }
+  carrierDetailsTooltip.replaceChildren();
+  for (const [label, value] of [["ROUTE", rate.route], ["REMARK", rate.remark]]) {
+    const item = document.createElement("div"), heading = document.createElement("strong"), text = document.createElement("div");
+    heading.textContent = label;
+    text.textContent = value || "-";
+    item.append(heading, text);
+    carrierDetailsTooltip.appendChild(item);
+  }
+  trigger.setAttribute("aria-describedby", carrierDetailsTooltip.id);
+  carrierDetailsTooltip.hidden = false;
+  const rect = trigger.getBoundingClientRect(), box = carrierDetailsTooltip.getBoundingClientRect();
+  const left = Math.max(8, Math.min(rect.left, window.innerWidth - box.width - 8));
+  const below = rect.bottom + 8;
+  const top = below + box.height <= window.innerHeight - 8 ? below : Math.max(8, rect.top - box.height - 8);
+  carrierDetailsTooltip.style.left = `${left}px`;
+  carrierDetailsTooltip.style.top = `${top}px`;
+}
+window.addEventListener("scroll", hideCarrierDetails, true);
+window.addEventListener("resize", hideCarrierDetails);
+
 function renderRatesTable() {
   if (manualForwarders !== null) {
     renderManualForwarders();
@@ -619,11 +652,24 @@ function renderRatesTable() {
       rate.validity
     ];
 
-    for (const value of values) {
+    values.forEach((value, index) => {
       const td = document.createElement("td");
-      td.textContent = value || "-";
+      if (index === 1 && (rate.route || rate.remark)) {
+        const trigger = document.createElement("span");
+        trigger.className = "carrier-details-trigger";
+        trigger.tabIndex = 0;
+        trigger.textContent = value || "-";
+        trigger.setAttribute("aria-label", `${value || "선사"}, 경로 및 비고 보기`);
+        const show = () => showCarrierDetails(trigger, rate);
+        trigger.addEventListener("mouseenter", show);
+        trigger.addEventListener("mouseleave", hideCarrierDetails);
+        trigger.addEventListener("focus", show);
+        trigger.addEventListener("blur", hideCarrierDetails);
+        trigger.addEventListener("keydown", event => { if (event.key === "Escape") hideCarrierDetails(); });
+        td.appendChild(trigger);
+      } else td.textContent = value || "-";
       row.appendChild(td);
-    }
+    });
 
     rateTbody.appendChild(row);
   }

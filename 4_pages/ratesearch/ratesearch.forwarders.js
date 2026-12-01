@@ -21,7 +21,7 @@
     body.replaceChildren();
     for(const {port,forwarder,rate} of rows){
       const tr=document.createElement('tr');
-      for(const value of [port,forwarder,rate.carrier||'-',amount(rate.dr20),amount(rate.hc40),rate.validity||'-']){
+      for(const value of [port,forwarder,rate.carrier||'-',amount(rate.dr20),amount(rate.hc40),rate.validity||'-',rate.route||'-',rate.remark||'-']){
         const cell=document.createElement('td');cell.textContent=value||'-';tr.appendChild(cell);
       }
       body.appendChild(tr);
