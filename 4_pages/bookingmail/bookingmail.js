@@ -1,10 +1,15 @@
 const API_BASE = "https://notion-api-hub.vercel.app";
+const HMM_SCHEDULE_API = document.querySelector('meta[name="hmm-schedule-api"]').content;
 const $ = id => document.getElementById(id);
 
 // 선적 정보
 const poeSelect = $("poeSelect");
 const polSelect = $("polSelect");
 const containerSelect = $("containerSelect");
+const pickupDateInput = $("hmmPickupDate");
+const pickupCalendar = $("hmmPickupCalendar");
+const hmmScheduleStatus = $("hmmScheduleStatus");
+const hmmScheduleList = $("hmmScheduleList");
 
 // 파트너 / BL TYPE
 const bookingPartnerSelect = $("bookingPartnerSelect");
@@ -49,8 +54,9 @@ let lockedForwarderId = "";
 let directForwarders = [];
 let directSelection = null;
 let directFetchVersion = 0;
-let selectedForwarderName = "";
 let selectedPoeName = "";
+let selectedHmmSchedule = null;
+let hmmScheduleRequest = null;
 
 let poeVersion = 0;
 let contactVersion = 0;
@@ -109,28 +115,6 @@ function getCustomerName() {
   return value === "[고객명]" ? "" : value;
 }
 
-// 선택정보 표시
-function updateSummary() {
-  const partner = partners.find(
-    item => item.id === bookingPartnerSelect.value
-  );
-
-  const values = {
-    summaryPoe: selectedPoeName,
-    summaryPol: polSelect.value,
-    summaryContainer: containerSelect.value,
-    summaryPartner: partner?.name,
-    summaryBlType: blTypeSelect.value,
-    summaryForwarder: selectedForwarderName
-  };
-
-  Object.entries(values).forEach(([id, value]) => {
-    if ($(id)) {
-      $(id).textContent = value || "—";
-    }
-  });
-}
-
 // 서식 있는 본문의 자동 입력 필드 갱신
 function replaceBodyLine(label, value) {
   const ids = {
@@ -158,7 +142,6 @@ function replaceBodyLine(label, value) {
 
 function syncBlType() {
   replaceBodyLine("BL TYPE", blTypeSelect.value || "");
-  updateSummary();
 }
 
 function updateMailFields() {
@@ -407,6 +390,17 @@ function syncSelectedCarriers() {
       .filter(value => value && value !== "-")
   )];
 
+  if (selectedHmmSchedule) {
+    const { etd, eta, vesselName } = selectedHmmSchedule;
+    const hmm = `HMM (${etd.replaceAll("-", ".")} ~ ${eta.replaceAll("-", ".")} / ${vesselName})`;
+    const position = carriers.findIndex(carrier => /^(?:HMM|현대상선|에이치엠엠)$/i.test(carrier));
+    if (position >= 0) {
+      carriers[position] = hmm;
+    } else {
+      carriers.push(hmm);
+    }
+  }
+
   replaceBodyLine("선사", carriers.join(", "));
 }
 
@@ -415,6 +409,200 @@ function updateMailButton() {
     contactLoading || !contactBox.value.trim();
 
   syncRateInquiry();
+}
+
+// HMM 스케줄은 노션의 POE 코드와 기존 POL 선택값을 사용합니다.
+function getHmmQuery() {
+  const pol = polSelect.value.trim().toUpperCase();
+  const from = {
+    BUSAN: "KRPUS", PUSAN: "KRPUS", "부산": "KRPUS", KRPUS: "KRPUS",
+    INCHEON: "KRINC", INCHON: "KRINC", "인천": "KRINC", KRINC: "KRINC"
+  }[pol];
+  const port = poeOptions.find(item => (item.id || item.code) === poeSelect.value);
+  const codes = Array.isArray(port?.codes) && port.codes.length ? port.codes : [port?.code];
+  const destinations = [...new Set(codes.join(",").split(",").map(code =>
+    code.replace(/\([^)]*\)/g, "").trim().toUpperCase()
+  ).filter(code => /^[A-Z]{2}[A-Z0-9]{3}$/.test(code)))];
+
+  const pickupDate = pickupCalendar.value;
+  const date = new Date(`${pickupDate}T00:00:00Z`);
+  if (!pickupDate || !Number.isFinite(date.getTime())) return { from, destinations, startDate: "" };
+  date.setUTCDate(date.getUTCDate() - 1);
+  return { from, destinations, startDate: date.toISOString().slice(0, 10).replace(/-/g, "") };
+}
+
+function hmmDate(value) {
+  const match = String(value ?? "").match(/^(\d{4})-?(\d{2})-?(\d{2})/);
+  return match ? match.slice(1).join("-") : "";
+}
+
+function hmmShortDate(value) {
+  const date = hmmDate(value);
+  return date ? date.slice(5).replace("-", ".") : "—";
+}
+
+function hmmDocumentCutoff(value) {
+  const date = hmmDate(value);
+  if (!date) return "—";
+
+  const day = new Date(`${date}T00:00:00Z`).getUTCDay();
+  if (!Number.isFinite(day)) return "—";
+
+  const weekday = ["일", "월", "화", "수", "목", "금", "토"][day];
+  const [, month, dateOfMonth] = date.split("-");
+  const time = String(value).match(/^\d{4}-?\d{2}-?\d{2}[T ]?(\d{2}):?(\d{2})/);
+  const hour = time ? ` ${time[1]}시` : "";
+  const minute = time && time[2] !== "00" ? ` ${time[2]}분` : "";
+  return `${month}월 ${dateOfMonth}일 ${weekday}요일${hour}${minute}`;
+}
+
+function syncHmmPickupDate() {
+  const formatted = pickupCalendar.value.replaceAll("-", "/");
+  const field = $("bodyPickupDate");
+  field.textContent = formatted || field.dataset.placeholder;
+  field.classList.toggle("filled", !!formatted);
+  loadHmmSchedules();
+}
+
+function renderHmmSchedules(schedules) {
+  const date = item => hmmDate(item.departureDate);
+  schedules.sort((left, right) =>
+    String(left.departureDate || "9999").localeCompare(String(right.departureDate || "9999"))
+  );
+
+  schedules.forEach((item, index) => {
+    const legs = (item.vessels || []).filter(leg =>
+      leg.vesselName || leg.loadPort || leg.dischargePort || leg.vesselLoop
+    ).sort((left, right) => Number(left.vesselSequence) - Number(right.vesselSequence));
+    const vessels = legs.map(leg => [leg.vesselName, leg.voyageNumber].filter(Boolean).join(" ")).filter(Boolean);
+    const firstVessel = vessels[0] || "—";
+    const vessel = vessels.join(" → ") || "—";
+    const etd = date(item) || "—";
+    const eta = hmmDate(item.arrivalDate) || "—";
+    const cutoff = hmmDocumentCutoff(item.docuCutOffTime);
+    const transit = item.totalTransitDay == null || item.totalTransitDay === "" ? "—" : `${item.totalTransitDay}일`;
+    const ports = [item.loadingPortName || legs[0]?.loadPort || item.loadingPortCode];
+    const transfers = legs.slice(0, -1).map(leg => leg.dischargePort || leg.dischargePortCode).filter(Boolean);
+    if (!transfers.length && item.transshipPortName) transfers.push(item.transshipPortName);
+    ports.push(...transfers);
+    ports.push(item.dischargePortName || legs.at(-1)?.dischargePort || item.dischargePortCode);
+    const path = ports.filter(Boolean).filter((port, i, all) => port !== all[i - 1]).join(" → ");
+    const route = legs.map(leg => leg.vesselLoop).filter(Boolean).join(" → ");
+
+    const row = document.createElement("li");
+    row.className = "hmm-schedule-row";
+    const check = document.createElement("input");
+    check.type = "checkbox";
+    check.id = `hmmScheduleOption${index}`;
+    const label = document.createElement("label");
+    label.htmlFor = check.id;
+    const dates = document.createElement("strong");
+    dates.textContent = `[SR : ${cutoff}] ${hmmShortDate(item.departureDate)} ~ ${hmmShortDate(item.arrivalDate)} (T/T : ${transit})`;
+    const voyage = document.createElement("span");
+    voyage.className = "hmm-schedule-voyage";
+    const transferNames = transfers.map(port => port.split(",")[0].trim()).join(" → ");
+    voyage.textContent = firstVessel + (transferNames ? ` (T/S ${transferNames})` : "");
+    label.append(dates, voyage);
+
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "hmm-route-toggle";
+    toggle.setAttribute("aria-label", `${vessel} 경로 및 ROUTE`);
+    toggle.setAttribute("aria-expanded", "false");
+    const details = document.createElement("div");
+    details.id = `hmmScheduleDetails${index}`;
+    details.className = "hmm-route-details";
+    details.hidden = true;
+    toggle.setAttribute("aria-controls", details.id);
+    const portsLine = document.createElement("div");
+    portsLine.textContent = path || "—";
+    const routeLine = document.createElement("div");
+    routeLine.textContent = `ROUTE ${route || "—"}`;
+    details.append(portsLine, routeLine);
+    toggle.addEventListener("click", () => {
+      details.hidden = !details.hidden;
+      toggle.setAttribute("aria-expanded", String(!details.hidden));
+    });
+
+    check.addEventListener("change", () => {
+      if (check.checked) {
+        hmmScheduleList.querySelectorAll('input[type="checkbox"]:checked').forEach(other => {
+          if (other !== check) other.checked = false;
+        });
+      }
+      selectedHmmSchedule = check.checked
+        ? { etd, eta, vesselName: legs.find(leg => leg.vesselName)?.vesselName || "—" }
+        : null;
+      syncSelectedCarriers();
+    });
+
+    row.append(check, label, toggle, details);
+    hmmScheduleList.append(row);
+  });
+}
+
+async function loadHmmSchedules() {
+  hmmScheduleRequest?.abort();
+  hmmScheduleRequest = null;
+  selectedHmmSchedule = null;
+  hmmScheduleList.replaceChildren();
+  syncSelectedCarriers();
+
+  const { from, destinations, startDate } = getHmmQuery();
+  if (!poeSelect.value || !polSelect.value || !startDate) {
+    hmmScheduleStatus.textContent = "POE, POL, 픽업일을 선택하세요.";
+    return;
+  }
+  if (!from || !destinations.length) {
+    hmmScheduleStatus.textContent = "HMM 스캐쥴 없음";
+    return;
+  }
+
+  const request = new AbortController();
+  hmmScheduleRequest = request;
+  hmmScheduleStatus.textContent = "HMM 스케줄 8주 조회 중…";
+  const timeout = setTimeout(() => request.abort(), 45000);
+  // 기존 API의 2주 제한을 유지하고, 연속된 네 구간을 조회합니다.
+  const periods = Array.from({ length: 5 }, (_, index) => {
+    const date = new Date(`${hmmDate(startDate)}T00:00:00Z`);
+    date.setUTCDate(date.getUTCDate() + index * 14);
+    return date.toISOString().slice(0, 10);
+  });
+  const queries = destinations.flatMap(to => periods.slice(0, -1).map((start, index) => ({
+    to, start, end: periods[index + 1]
+  })));
+
+  const results = await Promise.allSettled(queries.map(async ({ to, start, end }) => {
+    const response = await fetch(HMM_SCHEDULE_API, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: request.signal,
+      body: JSON.stringify({ from, to, startDate: start.replaceAll("-", ""), weeks: "2" })
+    });
+    const data = await response.json();
+    if (data.upstreamStatus === 400 || data.upstreamStatus === 404) return [];
+
+    if (!response.ok || !data.ok || !Array.isArray(data.schedules)) {
+      throw new Error(data.error || `HMM HTTP ${response.status}`);
+    }
+    // 구간 경계의 같은 항차가 앞뒤 응답에 모두 포함될 수 있습니다.
+    return data.schedules.filter(item => {
+      const departure = hmmDate(item.departureDate);
+      return departure >= start && departure < end;
+    });
+  }));
+  clearTimeout(timeout);
+  if (hmmScheduleRequest !== request) return;
+  hmmScheduleRequest = null;
+
+  const firstCutoff = hmmDate(startDate);
+  const schedules = results.flatMap(result => result.status === "fulfilled" ? result.value : [])
+    .filter(item => hmmDate(item.docuCutOffTime) >= firstCutoff);
+  const failed = results.some(result => result.status === "rejected");
+  renderHmmSchedules(schedules);
+  hmmScheduleStatus.textContent = schedules.length
+    ? `${schedules.length}건${failed ? " · 일부 구간 조회 실패" : ""}`
+    : failed ? "HMM 스케줄 조회 실패" : "HMM 스캐쥴 없음";
 }
 
 // 운임 선택 초기화
@@ -429,13 +617,11 @@ function resetRates() {
 
   syncSelectedCarriers();
 
-  selectedForwarderName = "";
   contactBox.value = "";
   selectedForwarderPersonName = "";
   contactLoading = false;
 
   updateMailButton();
-  updateSummary();
 
   $("rateSelectionStatus").textContent =
     "운임 행을 클릭하거나 체크박스를 선택하세요.";
@@ -482,8 +668,8 @@ $("directForwarderSelect").addEventListener("change",async event=>{
   directSelection=directForwarders.find(item=>item.id===event.target.value)||null;
   const selectedRate=rates.find(item=>selectedRows.has(item.key));
   const recipient=directSelection || (selectedRate?.forwarderId?{id:selectedRate.forwarderId,name:selectedRate.forwarderName}:null);
-  lockedForwarderId=recipient?.id || "";selectedForwarderName=recipient?.name || "";
-  updateSummary();await loadForwarderContact(lockedForwarderId);
+  lockedForwarderId = recipient?.id || "";
+  await loadForwarderContact(lockedForwarderId);
 });
 
 // 운임이 없을 때 전체 포워딩 목록 조회
@@ -697,11 +883,9 @@ async function toggleRate(rate) {
   const changed = nextId !== lockedForwarderId;
 
   lockedForwarderId = nextId;
-  selectedForwarderName = recipient?.name || "";
 
   syncSelectedCarriers();
   renderRatesTable();
-  updateSummary();
 
   $("rateSelectionStatus").textContent = first
     ? `${first.forwarderName} · ${selectedRows.size}개 운임 선택`
@@ -883,6 +1067,7 @@ async function onPoeChange() {
   );
 
   updateMailFields();
+  loadHmmSchedules();
 
   if (!poe) {
     showRateMessage(
@@ -1704,10 +1889,33 @@ poeSelect.addEventListener(
   onPoeChange
 );
 
-polSelect.addEventListener(
-  "change",
-  updateMailFields
-);
+polSelect.addEventListener("change", () => {
+  updateMailFields();
+  loadHmmSchedules();
+});
+
+pickupDateInput.addEventListener("input", () => {
+  const previous = pickupCalendar.value;
+  const wasInvalid = pickupDateInput.getAttribute("aria-invalid") === "true";
+  const digits = pickupDateInput.value.replace(/[^0-9]/g, "").slice(0, 8);
+  const candidate = /^\d{8}$/.test(digits)
+    ? digits.replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3")
+    : "";
+
+  // 날짜 입력의 값 검증을 재사용해 2월 30일 같은 입력을 거릅니다.
+  pickupCalendar.value = candidate;
+  const valid = !!pickupCalendar.value;
+  pickupDateInput.setAttribute("aria-invalid", String(digits.length === 8 && !valid));
+  if (valid) pickupDateInput.value = pickupCalendar.value.replaceAll("-", "/");
+  if (pickupCalendar.value !== previous || (wasInvalid && digits.length < 8)) syncHmmPickupDate();
+  if (digits.length === 8 && !valid) hmmScheduleStatus.textContent = "올바른 픽업일을 입력하세요.";
+});
+
+pickupCalendar.addEventListener("change", () => {
+  pickupDateInput.value = pickupCalendar.value.replaceAll("-", "/");
+  pickupDateInput.setAttribute("aria-invalid", "false");
+  syncHmmPickupDate();
+});
 
 containerSelect.addEventListener("change", () => {
   updateMailFields();
@@ -1716,7 +1924,6 @@ containerSelect.addEventListener("change", () => {
 
 bookingPartnerSelect.addEventListener("change", () => {
   updateBlTypeOptions();
-  updateSummary();
 
   loadPartnerDocuments(
     bookingPartnerSelect.value

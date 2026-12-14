@@ -44,12 +44,28 @@
 .mail-footer p { color: #77879d; margin: 0; font-size: 11px; line-height: 1.7; }
 .btn-submit { border: 0; border-radius: 6px; color: white; background: var(--blue); padding: 12px 18px; font: 600 13px 'Noto Sans KR',sans-serif; white-space: nowrap; }
 .btn-submit:disabled { cursor: default; opacity: .78; }
-.summary-card h2 { margin-bottom: 12px; }
-.selection-summary { margin: 0; }
-.selection-summary > div { display: grid; grid-template-columns: 120px minmax(0,1fr); gap: 16px; align-items: start; padding: 13px 0; border-bottom: 1px solid #edf1f6; font-size: 12px; }
-.selection-summary > div:last-child { border: 0; padding-bottom: 0; }
-.selection-summary dt { font-weight: 600; }
-.selection-summary dd { margin: 0; overflow-wrap: anywhere; }
+.hmm-schedule-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
+.hmm-pickup { display: flex; align-items: center; gap: 8px; }
+.hmm-pickup label { font-size: 12px; font-weight: 700; white-space: nowrap; }
+.hmm-pickup > input { width: 104px; min-width: 0; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 6px; color: var(--ink); background: #fff; font: inherit; font-size: 12px; font-variant-numeric: tabular-nums; }
+.hmm-pickup > input[aria-invalid="true"] { border-color: #b42318; }
+.hmm-pickup-calendar { position: relative; display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid #cbd5e1; border-radius: 6px; }
+.hmm-pickup-calendar:focus-within { outline: 2px solid var(--blue); outline-offset: 2px; }
+.hmm-calendar-icon { width: 14px; height: 13px; border: 1.5px solid currentColor; border-top-width: 4px; border-radius: 2px; }
+.hmm-pickup-calendar input { position: absolute; inset: 0; width: 100%; height: 100%; min-width: 0; opacity: 0; cursor: pointer; }
+.hmm-pickup-calendar input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: auto; height: auto; padding: 0; cursor: pointer; }
+.hmm-schedule-list { list-style: none; margin: 8px 0 0; padding: 0; max-height: 340px; overflow-y: auto; }
+.hmm-schedule-list:empty { margin: 0; }
+.hmm-schedule-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 5px 8px; padding: 8px 2px; border-top: 1px solid #edf1f6; font-size: 12px; }
+.hmm-schedule-row input[type="checkbox"] { margin: 5px 0 0; accent-color: var(--blue); }
+.hmm-schedule-row label { display: grid; gap: 3px; cursor: pointer; overflow-wrap: anywhere; }
+.hmm-schedule-row input:checked + label { color: var(--blue); }
+.hmm-schedule-voyage { font-size: 11px; color: #52647b; }
+.hmm-route-toggle { width: 26px; height: 26px; display: grid; place-items: center; border: 1px solid var(--border); border-radius: 5px; color: var(--ink); background: white; cursor: pointer; }
+.hmm-route-toggle::before { content: ""; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); }
+.hmm-route-toggle[aria-expanded="true"]::before { transform: translateY(2px) rotate(225deg); }
+.hmm-route-details { grid-column: 2 / -1; padding: 7px 9px; background: #f1f5f9; border-radius: 5px; color: #334b69; overflow-wrap: anywhere; }
+.hmm-route-details div + div { margin-top: 3px; }
 .value-badge { display: inline-block; padding: 2px 8px; background: #eef6ff; color: #0078d4; border-radius: 4px; font-weight: 600; }
 .muted { color: #94a3b8; }
 .rate-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
