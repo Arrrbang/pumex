@@ -56,6 +56,10 @@
 .hmm-pickup-calendar input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: auto; height: auto; padding: 0; cursor: pointer; }
 .hmm-schedule-list { list-style: none; margin: 8px 0 0; padding: 0; max-height: 340px; overflow-y: auto; }
 .hmm-schedule-list:empty { margin: 0; }
+.hmm-carrier-filters { display: flex; flex-wrap: wrap; gap: 6px 12px; padding: 6px 2px; font-size: 12px; }
+.hmm-carrier-filters label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.hmm-carrier-filters input { margin: 0; accent-color: var(--blue); }
+.hmm-carrier-filters[hidden], .hmm-schedule-row[hidden] { display: none; }
 .hmm-schedule-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 5px 8px; padding: 8px 2px; border-top: 1px solid #edf1f6; font-size: 12px; }
 .hmm-schedule-row input[type="checkbox"] { margin: 5px 0 0; accent-color: var(--blue); }
 .hmm-schedule-row label { display: grid; gap: 3px; cursor: pointer; overflow-wrap: anywhere; }

@@ -14,6 +14,7 @@ const pickupDateInput = $("hmmPickupDate");
 const pickupCalendar = $("hmmPickupCalendar");
 const hmmScheduleStatus = $("hmmScheduleStatus");
 const hmmScheduleList = $("hmmScheduleList");
+const hmmCarrierFilters = $("hmmCarrierFilters");
 
 // 파트너 / BL TYPE
 const bookingPartnerSelect = $("bookingPartnerSelect");
@@ -467,6 +468,27 @@ function syncHmmPickupDate() {
   loadHmmSchedules();
 }
 
+function renderCarrierFilters(schedules) {
+  const carriers = [...new Set(schedules.map(item => item.carrier || "HMM"))]
+    .sort((left, right) => left.localeCompare(right));
+  for (const carrier of carriers) {
+    const label = document.createElement("label");
+    const check = document.createElement("input");
+    check.type = "checkbox";
+    check.value = carrier;
+    label.append(check, carrier);
+    hmmCarrierFilters.append(label);
+  }
+  hmmCarrierFilters.hidden = !carriers.length;
+}
+
+hmmCarrierFilters.addEventListener("change", () => {
+  const selected = new Set(Array.from(hmmCarrierFilters.querySelectorAll("input:checked"), input => input.value));
+  for (const row of hmmScheduleList.children) {
+    row.hidden = selected.size > 0 && !selected.has(row.dataset.carrier);
+  }
+});
+
 function renderHmmSchedules(schedules) {
   const date = item => hmmDate(item.departureDate);
   schedules.sort((left, right) =>
@@ -494,6 +516,7 @@ function renderHmmSchedules(schedules) {
 
     const row = document.createElement("li");
     row.className = "hmm-schedule-row";
+    row.dataset.carrier = item.carrier || "HMM";
     const check = document.createElement("input");
     check.type = "checkbox";
     check.id = `${hmmScheduleList.id}Option${index}`;
@@ -503,8 +526,8 @@ function renderHmmSchedules(schedules) {
     dates.textContent = `[SR : ${cutoff}] ${hmmShortDate(item.departureDate)} ~ ${hmmShortDate(item.arrivalDate)} (T/T : ${transit})`;
     const voyage = document.createElement("span");
     voyage.className = "hmm-schedule-voyage";
-    const transferNames = transfers.map(port => port.split(",")[0].trim()).join(" → ");
-    voyage.textContent = `${item.carrier || "HMM"} · ` + firstVessel + (transferNames ? ` (T/S ${transferNames})` : "");
+    const transferNames = transfers.map(port => port.split(",")[0].trim()).filter(Boolean).join(" → ");
+    voyage.textContent = `${item.carrier || "HMM"} · ` + firstVessel + (transferNames ? ` (T/S ${transferNames})` : " (Direct)");
     label.append(dates, voyage);
 
     const toggle = document.createElement("button");
@@ -573,6 +596,8 @@ async function loadHmmSchedules() {
   hmmScheduleRequest = null;
   selectedHmmSchedule = null;
   hmmScheduleList.replaceChildren();
+  hmmCarrierFilters.replaceChildren();
+  hmmCarrierFilters.hidden = true;
   syncSelectedCarriers();
 
   const { from, destinations, startDate } = getHmmQuery();
@@ -643,6 +668,7 @@ async function loadHmmSchedules() {
     warnings.push("노션 첨부 조회 실패");
   }
   renderHmmSchedules(schedules);
+  renderCarrierFilters(schedules);
   hmmScheduleStatus.textContent = [
     schedules.length ? `${schedules.length}건` : "표시할 스케줄 없음", ...warnings
   ].join(" · ");

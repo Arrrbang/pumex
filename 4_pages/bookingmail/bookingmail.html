@@ -18,7 +18,7 @@
   <link href="https://cdn.jsdelivr.net/npm/tom-select@2.2.2/dist/css/tom-select.css" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/tom-select@2.2.2/dist/js/tom-select.complete.min.js"></script>
 
-  <link rel="stylesheet" href="./bookingmail.css?v=20261216-mixed-carrier-schedules">
+  <link rel="stylesheet" href="./bookingmail.css?v=20261216-carrier-filters">
 <script src="/pumex/2_common/2_js/login.js"></script>
 </head>
 
@@ -113,6 +113,7 @@
           </div>
         </div>
         <p id="hmmScheduleStatus" class="partner-status" role="status">POE, POL, 픽업일을 선택하세요.</p>
+        <div id="hmmCarrierFilters" class="hmm-carrier-filters" role="group" aria-label="표시할 선사" hidden></div>
         <ul id="hmmScheduleList" class="hmm-schedule-list" aria-label="선사 조회 항차"></ul>
       </section>
       <section class="booking-card rate-card" aria-labelledby="rateTitle">
@@ -250,6 +251,6 @@
 
 <script src="../../2_common/3_api/api.js"></script>
 <script src="../../2_common/2_js/loading.js"></script>
-<script src="./bookingmail.js?v=20261216-mixed-carrier-schedules"></script>
+<script src="./bookingmail.js?v=20261216-carrier-filters"></script>
 </body>
 </html>
