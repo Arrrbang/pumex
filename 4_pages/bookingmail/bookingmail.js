@@ -489,6 +489,19 @@ hmmCarrierFilters.addEventListener("change", () => {
   }
 });
 
+function scheduleRouteLabel(item, lastLeg, transferNames) {
+  if (transferNames) return `(T/S ${transferNames})`;
+  const destinationCode = item.dischargePortCode || lastLeg?.dischargePortCode || item.requestedDestination;
+  const destinationName = item.dischargePortName || lastLeg?.dischargePort || "";
+  const isManzanillo = destinationCode
+    ? destinationCode.trim().toUpperCase() === "MXZLO"
+    : /^MANZANILLO(?:$|[ ,(])/i.test(destinationName.trim());
+  const terminal = item.dischargeTerminalName?.trim();
+  return item.carrier === "HMM" && isManzanillo && terminal
+    ? `(Direct) ${terminal}`
+    : "(Direct)";
+}
+
 function renderHmmSchedules(schedules) {
   const date = item => hmmDate(item.departureDate);
   schedules.sort((left, right) =>
@@ -527,7 +540,7 @@ function renderHmmSchedules(schedules) {
     const voyage = document.createElement("span");
     voyage.className = "hmm-schedule-voyage";
     const transferNames = transfers.map(port => port.split(",")[0].trim()).filter(Boolean).join(" → ");
-    voyage.textContent = `${item.carrier || "HMM"} · ` + firstVessel + (transferNames ? ` (T/S ${transferNames})` : " (Direct)");
+    voyage.textContent = `${item.carrier || "HMM"} · ` + firstVessel + ` ${scheduleRouteLabel(item, legs.at(-1), transferNames)}`;
     label.append(dates, voyage);
 
     const toggle = document.createElement("button");
@@ -641,7 +654,7 @@ async function loadHmmSchedules() {
     return data.schedules.filter(item => {
       const departure = hmmDate(item.departureDate);
       return departure >= start && departure < end;
-    });
+    }).map(item => ({ ...item, requestedDestination: to }));
   }));
   const [hmm, attachments] = await Promise.allSettled([
     hmmResults,
