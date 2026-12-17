@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>P.A.S.S</title>
+
+  <link rel="icon" href="/pumex/1_assets/1_image/favicon.png" type="image/x-icon">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;600;700;800&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="../../2_common/1_css/color.css" />
+  <link rel="stylesheet" href="../../2_common/1_css/common.css" />
+
+  <link rel="stylesheet" href="./style.css?v=9">
+  <script src="../../2_common/2_js/login.js"></script>
+</head>
+<body>
+<div id="desktop-header-placeholder"></div>
+<main class="console-page">
+<div class="row"><h1>콘솔 스케줄</h1><small id="source">로그인 확인 중</small><button id="demo" disabled>예시로 전환</button><button id="load" disabled>노션 새로고침</button></div>
+<div class="row filters"><label>조회 기간　<input type="date" id="from"> – <input type="date" id="to"></label></div>
+<details><summary>계산 기준 및 휴무일</summary>
+<label>선호 작업일 간격 <input type="number" id="days" min="0" max="365" value="2"> 일 이내</label>
+<label>동점 시 기존 조합 유지 기준 <input type="number" id="minimum" min="1" max="68" value="60"> CBM 이상</label>
+<label>자체 신규 부킹 기준 <input type="number" id="bookingMinimum" min="1" max="68" step="0.01" value="45"> CBM 이상</label>
+<p>동일 POE · 40HC 목표 65 CBM · 신규 배치 최대 68 CBM · 기존 초과 적재 인정 · 서류마감 당일 반출 가능 · 입고 전 포장 허용</p>
+<label>추가 휴무일 (쉼표 구분) <input id="holidays" value="2026-12-25, 2027-01-01"></label>
+<p>교체일은 창고 하역이 필요한 고객 수 최소화 → 기존 교체일 유지 → 마지막 작업 후 하루 여유 → 창고 보관일 최소화 순으로 정합니다.</p>
+<p>자체 배정 → 직접 적재 → 신규 부킹 최소화 → 작업일 간격 초과 최소화 → 기존 오더 대기 및 출항 지연 최소화 → 동점 시 기존 조합 유지 순으로 비교합니다. 기존 컨테이너에 합적할 수 없고 신규 부킹 기준에도 미달하면 다음 콘솔 대기 또는 타업체 콘솔을 추천합니다.</p>
+<p>대기 오더 한 건을 선택하면, 기존 콘솔에 바로 합적하기 어려운 경우 같은 라인의 두 컨테이너 사이에 신규 부킹을 넣을 수 있는지 확인합니다. 앞 컨테이너 반출 당일 또는 다음 날에 신규 화물을 적재하고, 뒤 컨테이너의 첫 포장일에 교체합니다. 신규 부킹 기준 미만이거나 반출과 반입 사이에 하루 차이가 있으면 확인 사항을 표시합니다.</p>
+</details>
+<div id="counts"></div>
+<details><summary>조회한 오더 원본 확인</summary>
+<div class="track"><table><thead><tr><th>구분</th><th>고객명</th><th>POE</th><th>CBM</th><th>포장일</th><th>교체정보</th><th>컨작업일정</th><th>서류마감</th><th>ETD</th><th>마스터</th></tr></thead><tbody id="raw"></tbody></table></div></details>
+<div id="message" role="status"></div>
+<div class="layout">
+<aside><div class="row"><h2>바로선적 대기</h2><button id="all">전체 선택</button></div>
+<div id="orders"></div>
+<details><summary>테스트 오더 추가</summary>
+<form id="form"><input name="name" placeholder="고객명" required><input name="port" list="ports" placeholder="POE" required><datalist id="ports"></datalist><input name="date" type="date" required><input name="cbm" type="number" min="0.01" step=".01" placeholder="CBM" required><button>추가</button></form></details>
+<button id="run">추천 계산</button></aside>
+<section><div class="row"><h2>밥테일 교체 일정</h2><div><button id="current">현재</button><button id="suggest">추천</button></div></div>
+<div id="board"></div><div id="result"></div>
+<p>같은 날 교체 시 기존 작업 완료 → 반출 → 다음 컨테이너 입고 → 신규 작업 순서를 확인하세요.</p>
+</section></div>
+<details><summary id="reviewTitle">검토 필요</summary><div id="review"></div></details>
+<footer>읽기 전용 · 한국 기준 오늘 이전 포장 건은 오늘부터 적재 가능 · 오늘을 포함해 조회하면 이전 대기 건도 표시 · 조회 기간에 걸친 컨테이너 기준 · 추천 결과는 노션에 저장되지 않습니다.</footer>
+</main>
+<script src="../../2_common/2_js/loading.js"></script>
+<script src="planner.js?v=9"></script>
+<script src="app.js?v=9"></script></body></html>
