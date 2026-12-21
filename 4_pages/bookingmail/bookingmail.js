@@ -491,6 +491,7 @@ hmmCarrierFilters.addEventListener("change", () => {
 
 function scheduleRouteLabel(item, lastLeg, transferNames) {
   if (transferNames) return `(T/S ${transferNames})`;
+  if (item.routeUnknown) return "(경유 정보 미제공)";
   const destinationCode = item.dischargePortCode || lastLeg?.dischargePortCode || item.requestedDestination;
   const destinationName = item.dischargePortName || lastLeg?.dischargePort || "";
   const isManzanillo = destinationCode
