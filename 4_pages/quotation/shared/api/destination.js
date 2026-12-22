@@ -1,6 +1,6 @@
 /** 견적 화면용 DEST_RATE 연결 모듈.
  * 기존 CostAPI 메서드 인자를 새 국가 ID/항구 ID 기반 API로 연결합니다.
- * api.js 다음에 로드하며 다른 공통 API에는 영향을 주지 않습니다.
+ * 이 모듈 단독으로 기존 CostAPI 호환 인터페이스를 제공합니다.
  * POE 값은 항구 페이지 ID, 화면 문구는 PORT NAME, 운임 연계값은 PORT CODE입니다.
  * 비용 계산과 결과의 빈 조건 면제 필터는 /api/dest-rate/table에서 수행합니다.
  */
