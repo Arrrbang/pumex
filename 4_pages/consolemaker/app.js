@@ -59,6 +59,7 @@ function refresh() {
     return '<tr>'+cells.map(c=>'<td>'+safe(c??'–')+'</td>').join('')+'</tr>';
   }).join('');
   base=groupOrders(rows).filter(b=>{
+    if (b.end && b.end<today) return false;
     if (!within(b.start || first(b) || b.etd || from,b.end || last(b) || b.etd || to)
         && !b.items.some(r=>within(r.date,r.last))) return false;
     if (!b.missing && b.start<=b.end && b.start && b.end && b.due && lanes.includes(b.lane) && b.port && b.items.every(valid)) return true;
@@ -88,6 +89,12 @@ function invalidate() {
     const reasons=[];
     if (last(b)>b.end) reasons.push('반출일 이후 포장');
     if (b.end>b.due) reasons.push('서류마감일 이후 반출');
+    const overlaps=base.filter(other=>other!==b && other.lane===b.lane &&
+      other.end>=koreaToday() && b.end>=koreaToday() && b.start<other.end && other.start<b.end);
+    if (overlaps.length) {
+      reasons.push('같은 라인 점유 겹침 ('+overlaps.map(other=>other.items[0].name+
+        ' '+fmt(other.start)+'~'+fmt(other.end)).join(', ')+')');
+    }
     b.warning=reasons.join(' · ');
     if (b.warning) conflicts.push(b);
   }
@@ -116,7 +123,7 @@ function draw(recommended) {
       }).join('');
       const limit=b.due || b.end;
       return '<article class="'+(b.fresh?'fresh':'')+'"><b>'+label+'　'+safe(b.port)+(b.fresh?' · 신규 부킹':'')+'</b>'+
-        ((!recommended || answer.pending) && b.warning?'<div class="note">'+safe(b.warning)+'</div>':'')+
+        ((!recommended || answer.partial) && b.warning?'<div class="note">'+safe(b.warning)+'</div>':'')+
         '<em>입고 '+fmt(b.start)+' → 반출 '+fmt(b.end)+'</em><hr>'+items+
         '<progress max="68" value="'+volume(b)+'"></progress><b>'+volume(b)+(volume(b)>68?' CBM · 기존 확정':' / 68 CBM')+'</b>'+
         '<em>서류마감 '+fmt(limit)+(b.fresh?' 이후 필요 (당일 포함)':'')+' · ETD '+fmt(b.etd)+'</em></article>';
@@ -173,12 +180,21 @@ function describe() {
       scheduleChanged ? '화물 · 일정 변경' : '화물 변경';
     const title='밥테일 '+after.get(box.id)+' · '+safe(box.port);
     const difference=old ? volume(old)+' → '+volume(box)+' CBM' : volume(box)+' CBM';
+    const handling = box.alternative
+      ? '<div class="note"><b>알맞은 스케줄이 없어 차선책으로 추천했습니다.</b>'+
+        box.items.map(item=>{
+          const packingDay=item.packed || item.date;
+          const instruction=packingDay<box.start ? '창고 하역 후 재적재 필요'
+            : packingDay===box.start ? '입고 후 당일 적재 가능' : '포장 당일 적재 가능';
+          return '<div>'+safe(item.name)+' · '+fmt(packingDay)+' 포장 · '+instruction+'</div>';
+        }).join('')+'</div>' : '';
     cards.push('<details class="comparison"'+(cargoChanged || answer.insertion?' open':'')+'>'+
       '<summary>'+title+'　'+tag+'　'+difference+'</summary>'+
       '<div class="comparison-grid">'+panel(old,true)+panel(box,false)+'</div>'+
       (!old?'<p>신규 부킹의 서류마감과 출항 일정 확인 필요</p>':'')+
       (box===answer.insertion && volume(box)<settings.bookingMinimum
-        ? '<p>자체 신규 부킹 기준 '+settings.bookingMinimum+' CBM 미만 · 진행 여부 확인 필요</p>' : '')+'</details>');
+        ? '<p>자체 신규 부킹 기준 '+settings.bookingMinimum+' CBM 미만 · 진행 여부 확인 필요</p>' : '')+
+      handling+(box.alternative && volume(box)<=30 ? '<p>소량 화물로 타업체 콘솔 추천</p>' : '')+'</details>');
   }
   const pending=(answer.pending||[]).map(r=>'<div class="note">'+safe(r.name)+' · 기존 충돌 해결 후 재계산 필요</div>').join('');
   const outside=answer.outside.map(r=>'<div>'+safe(r.name)+' · '+safe(r.port)+' · '+r.cbm+' CBM · '+workLabel(r)+'</div>').join('');
@@ -201,12 +217,17 @@ function run() {
     }));
     const orders=selected().map(r=>availableOrder(r,today));
     try {
+      if (active.some(box=>box.warning)) throw new ExistingScheduleConflict();
       answer=optimize(active,orders,settings);
     } catch(error) {
-      if (!conflicts.length) throw error;
+      if (!(error instanceof ExistingScheduleConflict)) throw error;
       answer=partialPlan(active,orders);
-      $('message').textContent='기존 일정 충돌로 부분 검토 중입니다. 기존 교체일을 고정하고 정상 컨테이너의 추가 적재만 검토했습니다.';
+      const affected=active.filter(box=>box.warning);
+      $('message').textContent='기존 일정 충돌로 부분 검토 · '+(affected.length
+        ? affected.map(box=>box.items[0].name+' '+box.lane+' '+fmt(box.start)+'~'+fmt(box.end)).join(' / ')
+        : '밥테일 교체 순서와 마감 확인 필요');
     }
+    appendAlternativeBookings(answer,orders,today);
     $('message').textContent += ' 추천 기준일 '+today+' · 반출일이 지난 컨테이너 제외';
     draw(true);
   } catch(e) { $('message').textContent=e.message; }
@@ -284,12 +305,51 @@ function partialPlan(boxes,orders) {
   const pending=[];
   for (const r of [...orders].sort((a,b)=>b.cbm-a.cbm || a.id.localeCompare(b.id))) {
     const candidates=fixed.filter(b=>!b.warning && b.port===r.port &&
-      b.end>=r.last && volume(b)+r.cbm<=68);
+      b.end>=r.last && (!r.due || b.end<=r.due) && volume(b)+r.cbm<=68);
     candidates.sort((a,b)=>Math.max(0,gap(r.date,a.start))-Math.max(0,gap(r.date,b.start)) || Math.abs(65-volume(a)-r.cbm)-Math.abs(65-volume(b)-r.cbm));
     if (candidates.length) candidates[0].items.push(r);
     else pending.push(r);
   }
-  return {boxes:fixed,outside:[],pending};
+  const pendingVolumeByPort=new Map();
+  for (const order of pending) {
+    pendingVolumeByPort.set(order.port,(pendingVolumeByPort.get(order.port) || 0)+order.cbm);
+  }
+  const isSmall=order=>pendingVolumeByPort.get(order.port)<settings.bookingMinimum;
+  return {boxes:fixed,outside:pending.filter(isSmall),pending:pending.filter(order=>!isSmall(order)),partial:true};
+}
+
+function appendAlternativeBookings(plan,orders,today) {
+  const unassigned=new Set([...plan.outside,...(plan.pending || [])].map(order=>order.id));
+  const alternatives=[];
+  for (const order of orders.filter(order=>unassigned.has(order.id))
+    .sort((a,b)=>a.date.localeCompare(b.date))) {
+    const existing=alternatives.find(box=>box.port===order.port && volume(box)+order.cbm<=68 &&
+      plan.boxes.filter(other=>other.lane===box.lane).at(-1)===box &&
+      [order,...box.items].every(item=>!item.due || [box.end,order.last].sort().at(-1)<=item.due));
+    if (existing) {
+      existing.items.push(order);
+      existing.end=[existing.end,order.last].sort().at(-1);
+      existing.due=existing.items.map(item=>item.due).filter(Boolean).sort()[0];
+      unassigned.delete(order.id);
+      continue;
+    }
+    if (order.cbm>68) continue;
+    const slots=lanes.map(lane=>{
+      const tail=plan.boxes.filter(box=>box.lane===lane).map(box=>box.end).sort().at(-1);
+      return {lane,start:tail || order.date};
+    }).map(slot=>({...slot,start:slot.start>today ? slot.start : today}));
+    slots.sort((a,b)=>a.start.localeCompare(b.start));
+    const slot=slots[0];
+    const end=slot.start>order.last ? slot.start : order.last;
+    if (order.due && end>order.due) continue;
+    const box={...slot,id:'alternative-'+order.id,port:order.port,items:[order],
+      end,due:order.due,fresh:true,alternative:true};
+    plan.boxes.push(box);
+    alternatives.push(box);
+    unassigned.delete(order.id);
+  }
+  plan.outside=plan.outside.filter(order=>unassigned.has(order.id));
+  if (plan.pending) plan.pending=plan.pending.filter(order=>unassigned.has(order.id));
 }
 
 function currentMonth() {

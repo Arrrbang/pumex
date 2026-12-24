@@ -170,6 +170,8 @@ function insertBeforeBookedContainer(base,order) {
   return candidates[0] || null;
 }
 
+class ExistingScheduleConflict extends Error {}
+
 function optimize(base,selected,settings) {
   settings.original = new Map(base.map(b=>[b.id,b]));
   settings.owner = new Map();
@@ -183,7 +185,7 @@ function optimize(base,selected,settings) {
     if (insertion) return insertion;
   }
   const initial = assess(base,[],settings);
-  if (!initial) throw Error('기존 작업일·용량·마감이 충돌합니다. 기존 배치를 확인해 주세요.');
+  if (!initial) throw new ExistingScheduleConflict('기존 작업일·용량·마감이 충돌합니다.');
   let beam = [initial];
   const queue = [...selected].sort((a,b)=>a.date.localeCompare(b.date)||b.cbm-a.cbm||a.id.localeCompare(b.id));
   const remaining = new Map();
